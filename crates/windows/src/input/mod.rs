@@ -28,12 +28,14 @@ macro_rules! define_input_fake_sink {
 }
 pub(crate) use define_input_fake_sink;
 
+pub(crate) mod background_post;
 pub(crate) mod blocked_combo;
 #[cfg(target_os = "windows")]
 pub(crate) mod clipboard;
 pub(crate) mod drag;
 mod drag_state;
 pub(crate) mod elevation;
+pub(crate) mod input_guard;
 pub(crate) mod keyboard;
 pub(crate) mod mouse;
 mod release_state;

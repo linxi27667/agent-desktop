@@ -23,4 +23,16 @@ pub(crate) struct BatchArgs {
         help = "Absolute wall-clock budget for the whole non-atomic batch"
     )]
     pub timeout_ms: u64,
+    #[arg(
+        long,
+        help = "Abort remaining batch entries if physical user mouse/keyboard input is detected"
+    )]
+    pub abort_on_user_input: bool,
+    #[arg(
+        long,
+        default_value_t = 10,
+        value_name = "PX",
+        help = "Logical pointer drift threshold in pixels that triggers user preemption"
+    )]
+    pub preempt_threshold_px: u32,
 }

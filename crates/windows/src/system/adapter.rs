@@ -246,6 +246,36 @@ impl SystemOps for WindowsAdapter {
     }
 
     #[cfg(target_os = "windows")]
+    fn screenshot_with_options(
+        &self,
+        target: ScreenshotTarget,
+        options: agent_desktop_core::ScreenshotOptions,
+        deadline: Deadline,
+    ) -> Result<ImageBuffer, AdapterError> {
+        crate::system::capture::screenshot::screenshot_with_options(target, options, deadline)
+    }
+
+    #[cfg(target_os = "windows")]
+    fn screenshot_annotated(
+        &self,
+        target: ScreenshotTarget,
+        options: agent_desktop_core::ScreenshotOptions,
+        deadline: Deadline,
+    ) -> Result<(ImageBuffer, Vec<agent_desktop_core::ScreenshotAnnotation>), AdapterError> {
+        crate::system::capture::screenshot::screenshot_annotated(target, options, deadline)
+    }
+
+    #[cfg(target_os = "windows")]
+    fn diff_images(
+        &self,
+        before: &[u8],
+        after: &[u8],
+        deadline: Deadline,
+    ) -> Result<agent_desktop_core::ImageDiff, AdapterError> {
+        crate::system::capture::frame_gate::diff_encoded_images(before, after, deadline)
+    }
+
+    #[cfg(target_os = "windows")]
     fn screenshot_window_frame(
         &self,
         window: &WindowInfo,
@@ -254,9 +284,7 @@ impl SystemOps for WindowsAdapter {
         crate::system::capture::screenshot::capture_window(window, deadline)
     }
 
-    /// Verify-only composition over the keyboard primitive. Core's headed
-    /// path already activated; this never raises (A9-3: SendInput has no
-    /// per-pid targeting).
+    /// Verifies exact focus after activation without raising again.
     fn press_key_for_app(
         &self,
         process: ProcessIdentity,
@@ -267,9 +295,7 @@ impl SystemOps for WindowsAdapter {
         crate::system::key_dispatch::press_for_app_impl(process, combo, policy, lease.deadline())
     }
 
-    /// The core default blocks nothing; Windows ships its own dangerous-combo
-    /// list so the skill-documented guard actually enforces on this
-    /// platform. `--force` is honored entirely in core.
+    /// Windows dangerous-combo guard list; `--force` is handled in core.
     fn is_blocked_combo(&self, combo: &KeyCombo) -> bool {
         crate::input::blocked_combo::is_blocked(combo)
     }
@@ -294,10 +320,7 @@ impl SystemOps for WindowsAdapter {
         crate::system::wait::wait_for_menu(process, open, deadline)
     }
 
-    /// The other half of `wait`'s baseline surface: the single-pass
-    /// windows+apps inventory composed with the app-scoped surface scan
-    /// under one shared deadline, with `completeness` derived from whether
-    /// each pass ran to completion.
+    /// Single-pass inventory and surface scan under one shared deadline.
     fn capture_signal_baseline(
         &self,
         filter: &SignalFilter,
@@ -306,12 +329,7 @@ impl SystemOps for WindowsAdapter {
         crate::system::signal::signals::capture_signal_baseline_impl(filter, deadline)
     }
 
-    /// Listing carries the same lease-consistency check the macOS adapter
-    /// runs - a headed observation must hold the cross-process lease - and
-    /// then delegates. The focus-steal floor itself is the notifications
-    /// module's: it refuses only when the closed center would have to be
-    /// raised, so an already-present center stays listable headlessly, which
-    /// is the same conditional shape macOS's own listing floor has.
+    /// Requires an interaction lease when focus steal is allowed.
     fn list_notifications(
         &self,
         filter: &NotificationFilter,
@@ -327,10 +345,7 @@ impl SystemOps for WindowsAdapter {
         crate::notifications::list::list_notifications(filter, policy, deadline)
     }
 
-    /// Every mutation receives the caller's policy beside the lease's
-    /// deadline, so the module's foreground floor answers before the session
-    /// raises anything. The identity travels as-is and is verified against a
-    /// fresh read inside the module, never against the index alone.
+    /// Passes caller policy and re-verifies notification identity.
     fn dismiss_notification(
         &self,
         request: DismissNotificationRequest<'_>,

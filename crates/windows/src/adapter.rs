@@ -234,6 +234,41 @@ impl ActionOps for WindowsAdapter {
     }
 }
 impl InputOps for WindowsAdapter {
+    fn start_preemption_guard(
+        &self,
+        pointer_threshold_px: u32,
+    ) -> Result<Option<Box<dyn agent_desktop_core::PreemptionGuard>>, AdapterError> {
+        crate::input::input_guard::start_guard(pointer_threshold_px)
+    }
+
+    fn post_background_mouse(
+        &self,
+        window: &WindowInfo,
+        event: MouseEvent,
+        deadline: Deadline,
+    ) -> Result<OperationReport, AdapterError> {
+        crate::input::background_post::post_background_mouse(window, event, deadline)
+    }
+
+    fn capture_local_patch(
+        &self,
+        center: agent_desktop_core::Point,
+        patch_size: u32,
+        deadline: Deadline,
+    ) -> Result<Vec<u8>, AdapterError> {
+        #[cfg(target_os = "windows")]
+        {
+            crate::system::capture::capture_display::capture_screen_patch_bgra(
+                center, patch_size, deadline,
+            )
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = (center, patch_size, deadline);
+            Err(AdapterError::not_supported("capture_local_patch"))
+        }
+    }
+
     fn mouse_event(
         &self,
         event: MouseEvent,

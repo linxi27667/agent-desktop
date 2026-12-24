@@ -16,6 +16,8 @@ fn permission_report_is_collected_only_for_permission_consumers() {
         stdin: false,
         stop_on_error: false,
         timeout_ms: 1,
+        abort_on_user_input: false,
+        preempt_threshold_px: 10,
     });
     let open_system_surface =
         Commands::OpenSystemSurface(crate::cli_args::system::OpenSystemSurfaceArgs {
@@ -38,6 +40,7 @@ fn unknown_permission_does_not_mask_platform_errors() {
         },
         screen: None,
         output_path: None,
+        output: crate::cli_args::ScreenshotOutputArgs::default(),
     });
 
     assert!(preflight(&command, &report).is_ok());
@@ -59,6 +62,7 @@ fn screen_recording_denial_is_preflighted() {
         },
         screen: None,
         output_path: None,
+        output: crate::cli_args::ScreenshotOutputArgs::default(),
     });
 
     let err = preflight(&command, &report).expect_err("denied screen capture fails");

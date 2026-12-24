@@ -8,39 +8,107 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 
 const PROCESS_STATE_PROBE_BUDGET: std::time::Duration = std::time::Duration::from_secs(1);
+const MIN_MAX_EDGE: u32 = 64;
+const MAX_MAX_EDGE: u32 = 16_384;
 
 pub struct ScreenshotArgs {
     pub app: Option<String>,
     pub window_id: Option<String>,
     pub screen: Option<usize>,
     pub output_path: Option<PathBuf>,
+    pub options: crate::ScreenshotOptions,
+    pub diff_against: Option<PathBuf>,
 }
 
 pub fn execute(args: ScreenshotArgs, adapter: &dyn PlatformAdapter) -> Result<Value, AppError> {
+    validate_options(&args.options)?;
     let deadline = crate::Deadline::standard()?;
     let target = resolve_target(&args, adapter, deadline)?;
-    let buf = adapter.screenshot(target, deadline)?;
+    let (buf, annotations) = adapter.screenshot_annotated(target, args.options, deadline)?;
+    let diff = match args.diff_against.as_deref() {
+        Some(path) => Some(compute_diff(path, &buf.data, adapter, deadline)?),
+        None => None,
+    };
 
-    if let Some(path) = args.output_path {
+    let mut payload = if let Some(path) = args.output_path {
         crate::refs::write_user_file(&path, &buf.data)
             .map_err(|error| crate::refs::unwritable_output("the screenshot", &path, error))?;
-        Ok(json!({
+        json!({
             "path": path.to_string_lossy(),
             "format": buf.format.as_str(),
             "width": buf.width,
             "height": buf.height,
             "scale_factor": buf.scale_factor
-        }))
+        })
     } else {
         let encoded = base64::engine::general_purpose::STANDARD.encode(&buf.data);
-        Ok(json!({
+        json!({
             "data": encoded,
             "format": buf.format.as_str(),
             "width": buf.width,
             "height": buf.height,
             "scale_factor": buf.scale_factor
-        }))
+        })
+    };
+    if let Some(diff) = diff {
+        payload["diff"] = diff;
     }
+    if args.options.annotate {
+        payload["annotations"] = serde_json::to_value(&annotations)?;
+    }
+    Ok(payload)
+}
+
+fn validate_options(options: &crate::ScreenshotOptions) -> Result<(), AppError> {
+    if let Some(px) = options.max_edge
+        && !(MIN_MAX_EDGE..=MAX_MAX_EDGE).contains(&px)
+    {
+        return Err(AppError::invalid_input_with_suggestion(
+            format!("--max-edge must be between {MIN_MAX_EDGE} and {MAX_MAX_EDGE}"),
+            "Pass a pixel edge length between 64 and 16384.",
+        ));
+    }
+    Ok(())
+}
+
+fn compute_diff(
+    prev_path: &std::path::Path,
+    after_bytes: &[u8],
+    adapter: &dyn PlatformAdapter,
+    deadline: Deadline,
+) -> Result<Value, AppError> {
+    let metadata = std::fs::metadata(prev_path).map_err(|error| {
+        AppError::invalid_input(format!(
+            "Failed to read --diff-against image '{}': {error}",
+            prev_path.display()
+        ))
+    })?;
+    if metadata.len() > crate::MAX_PNG_INPUT_BYTES as u64 {
+        return Err(AppError::invalid_input(
+            "--diff-against image exceeds the 64 MiB input budget",
+        ));
+    }
+    let prev_bytes = std::fs::read(prev_path).map_err(|error| {
+        AppError::invalid_input(format!(
+            "Failed to read --diff-against image '{}': {error}",
+            prev_path.display()
+        ))
+    })?;
+    let diff = adapter.diff_images(&prev_bytes, after_bytes, deadline)?;
+    let mut obj = json!({
+        "changed": diff.changed,
+        "changed_cells": diff.changed_cells,
+        "total_cells": diff.total_cells,
+    });
+    if let Some(rect) = diff.changed_rect {
+        obj["changed_rect"] = json!({
+            "x": rect.x,
+            "y": rect.y,
+            "width": rect.width,
+            "height": rect.height,
+        });
+    }
+    Ok(obj)
 }
 
 fn resolve_target(

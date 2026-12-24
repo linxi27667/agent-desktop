@@ -40,6 +40,20 @@ pub(crate) fn synthesize_text(
     let total = chunks.len();
     for (delivered_chunks, chunk) in chunks.into_iter().enumerate() {
         ensure_chunk_budget(deadline, total, delivered_chunks)?;
+        crate::input::input_guard::check_user_modifier_interference(&[]).map_err(|error| {
+            let disposition = if delivered_chunks == 0 {
+                DeliverySemantics::not_delivered()
+            } else {
+                DeliverySemantics::delivered_unverified()
+            };
+            error
+                .with_details(serde_json::json!({
+                    "kind": "user_modifier_held",
+                    "delivered_chunks": delivered_chunks,
+                    "total_chunks": total,
+                }))
+                .with_disposition(disposition)
+        })?;
         verify_target(deadline).map_err(|error| {
             let disposition = if delivered_chunks == 0 {
                 DeliverySemantics::not_delivered()

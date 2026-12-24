@@ -1,11 +1,19 @@
 //! Screenshot orchestration: target dispatch, identity sandwich, precedence.
 
 use agent_desktop_core::{
-    AdapterError, Deadline, DeliverySemantics, DisplayInfo, ErrorCode, ImageBuffer,
-    ScreenshotTarget, WindowInfo,
+    AdapterError, Deadline, DeliverySemantics, DisplayInfo, ErrorCode, ImageBuffer, ImageFormat,
+    ScreenshotAnnotation, ScreenshotOptions, ScreenshotTarget, WindowInfo,
 };
 
-use super::capture_backend::{CaptureSubject, capture_with_precedence};
+use super::annotate::{collect_annotations, draw_annotations};
+
+use super::capture_backend::{
+    CaptureSubject, capture_with_precedence, capture_with_precedence_raw,
+};
+use super::image_ops::{RawBgraFrame, black_out_rects, downscale_bgra_max_edge};
+use super::jpeg_codec::encode_bgra_to_jpeg;
+use super::password_mask::collect_password_rects;
+use super::png_codec::encode_bgra_to_png;
 use crate::system::display::{
     capture_selection, display_at, scale_for_bounds, verify_display_identity,
 };
@@ -17,6 +25,166 @@ pub(crate) fn screenshot(
     deadline: Deadline,
 ) -> Result<ImageBuffer, AdapterError> {
     dispatch_target(target, deadline).map_err(not_delivered)
+}
+
+pub(crate) fn screenshot_with_options(
+    target: ScreenshotTarget,
+    options: ScreenshotOptions,
+    deadline: Deadline,
+) -> Result<ImageBuffer, AdapterError> {
+    screenshot_annotated(target, options, deadline).map(|(buf, _)| buf)
+}
+
+pub(crate) fn screenshot_annotated(
+    target: ScreenshotTarget,
+    options: ScreenshotOptions,
+    deadline: Deadline,
+) -> Result<(ImageBuffer, Vec<ScreenshotAnnotation>), AdapterError> {
+    dispatch_target_with_options(target, options, deadline).map_err(not_delivered)
+}
+
+fn dispatch_target_with_options(
+    target: ScreenshotTarget,
+    options: ScreenshotOptions,
+    deadline: Deadline,
+) -> Result<(ImageBuffer, Vec<ScreenshotAnnotation>), AdapterError> {
+    deadline.ensure_remaining()?;
+    match target {
+        ScreenshotTarget::Screen(index) => {
+            let expected = display_at(index, deadline)?;
+            capture_display_with_options(index, &expected, options, deadline)
+        }
+        ScreenshotTarget::Display { index, expected } => {
+            capture_display_with_options(index, &expected, options, deadline)
+        }
+        ScreenshotTarget::ExactWindow(window) => {
+            capture_window_with_options(&window, options, deadline)
+        }
+        ScreenshotTarget::FullScreen => {
+            let expected = display_at(0, deadline)?;
+            capture_display_with_options(0, &expected, options, deadline)
+        }
+    }
+}
+
+fn capture_display_with_options(
+    index: usize,
+    expected: &DisplayInfo,
+    options: ScreenshotOptions,
+    deadline: Deadline,
+) -> Result<(ImageBuffer, Vec<ScreenshotAnnotation>), AdapterError> {
+    deadline.ensure_remaining()?;
+    let (raw_index, current) = capture_selection(expected, deadline)?;
+    deadline.ensure_remaining()?;
+    verify_display_identity(index, expected, &current)?;
+    let subject = CaptureSubject::Display { index: raw_index };
+    let frame = capture_with_precedence_raw(subject, deadline)?;
+    let image = finalize_frame(frame, subject, options, deadline)?;
+    deadline.ensure_remaining()?;
+    if !skip_post_identity() {
+        let after = display_at(raw_index, deadline)?;
+        deadline.ensure_remaining()?;
+        verify_display_identity(index, &current, &after)?;
+    }
+    Ok(image)
+}
+
+fn capture_window_with_options(
+    window: &WindowInfo,
+    options: ScreenshotOptions,
+    deadline: Deadline,
+) -> Result<(ImageBuffer, Vec<ScreenshotAnnotation>), AdapterError> {
+    if window.process_instance.is_none() {
+        return Err(AdapterError::new(
+            ErrorCode::InvalidArgs,
+            "Exact window screenshot requires a process instance token",
+        )
+        .with_suggestion("Refresh the target with 'list-windows', then retry")
+        .with_disposition(DeliverySemantics::not_delivered()));
+    }
+    deadline.ensure_remaining()?;
+    let verified = resolve_window_strict(window, deadline)?;
+    let handle = parse_handle(&verified.id);
+    if handle.is_null() {
+        return Err(AdapterError::new(
+            ErrorCode::InvalidArgs,
+            "window id is not a Windows HWND-shaped id",
+        )
+        .with_disposition(DeliverySemantics::not_delivered()));
+    }
+    let scale = scale_for_bounds(verified.bounds, deadline)?;
+    deadline.ensure_remaining()?;
+    let subject = CaptureSubject::Window {
+        handle,
+        scale_factor: scale,
+    };
+    let frame = capture_with_precedence_raw(subject, deadline)?;
+    let image = finalize_frame(frame, subject, options, deadline)?;
+    deadline.ensure_remaining()?;
+    if !skip_post_identity() {
+        if force_post_identity_failure() {
+            return Err(AdapterError::new(
+                ErrorCode::StaleRef,
+                "window identity could not be re-proved after capture",
+            )
+            .with_suggestion("Run 'list-windows' to refresh window identifiers, then retry.")
+            .with_disposition(DeliverySemantics::not_delivered()));
+        }
+        resolve_window_strict(&verified, deadline)?;
+    }
+    Ok(image)
+}
+
+fn finalize_frame(
+    mut frame: RawBgraFrame,
+    subject: CaptureSubject,
+    options: ScreenshotOptions,
+    deadline: Deadline,
+) -> Result<(ImageBuffer, Vec<ScreenshotAnnotation>), AdapterError> {
+    let orig_size = (frame.width, frame.height);
+    if options.mask_passwords {
+        let rects = collect_password_rects(subject, frame.screen_origin, orig_size, deadline)?;
+        if !rects.is_empty() {
+            black_out_rects(&mut frame.pixels, frame.width, frame.height, &rects);
+        }
+    }
+    let annotations = if options.annotate {
+        collect_annotations(subject, frame.screen_origin, orig_size, deadline)
+    } else {
+        Vec::new()
+    };
+    if let Some(max_edge) = options.max_edge {
+        frame = downscale_bgra_max_edge(frame, max_edge);
+    }
+    if !annotations.is_empty() && orig_size.0 > 0 && orig_size.1 > 0 {
+        let scale = (
+            f64::from(frame.width) / f64::from(orig_size.0),
+            f64::from(frame.height) / f64::from(orig_size.1),
+        );
+        draw_annotations(&mut frame, &annotations, scale);
+    }
+    let stride = frame
+        .width
+        .checked_mul(4)
+        .ok_or_else(|| AdapterError::internal("screenshot stride overflowed"))?;
+    let data = match options.format {
+        ImageFormat::Png => {
+            encode_bgra_to_png(&frame.pixels, frame.width, frame.height, stride, deadline)?
+        }
+        ImageFormat::Jpg => {
+            encode_bgra_to_jpeg(&frame.pixels, frame.width, frame.height, stride, deadline)?
+        }
+    };
+    Ok((
+        ImageBuffer {
+            data,
+            format: options.format,
+            width: frame.width,
+            height: frame.height,
+            scale_factor: frame.scale_factor,
+        },
+        annotations,
+    ))
 }
 
 fn dispatch_target(

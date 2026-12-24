@@ -38,6 +38,9 @@ pub(crate) struct MouseWheelArgs {
     )]
     #[serde(default)]
     pub modifiers: Vec<String>,
+    #[command(flatten)]
+    #[serde(flatten)]
+    pub delivery: super::pointer_delivery::PointerDeliveryArgs,
 }
 
 impl MouseWheelArgs {
@@ -61,6 +64,7 @@ mod tests {
             dy,
             dx,
             modifiers: Vec::new(),
+            delivery: Default::default(),
         }
     }
 

@@ -175,6 +175,8 @@ fn batch_entries_settle_their_failures_by_their_own_command() {
             stdin: false,
             stop_on_error: false,
             timeout_ms: 60_000,
+            abort_on_user_input: false,
+            preempt_threshold_px: 10,
         },
         &FailingAdapter(AdapterError::timeout("stalled")),
         &PermissionReport::default(),

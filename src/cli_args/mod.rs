@@ -14,6 +14,7 @@ pub(crate) mod drag_target;
 pub(crate) mod interaction;
 pub(crate) mod mouse_wheel;
 pub(crate) mod notifications;
+pub(crate) mod pointer_delivery;
 pub(crate) mod sandbox;
 pub(crate) mod session;
 pub(crate) mod skills;
@@ -230,6 +231,44 @@ pub(crate) struct FindArgs {
     pub selection: FindSelectionArgs,
 }
 
+#[derive(Args, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ScreenshotOutputArgs {
+    #[arg(
+        long,
+        value_name = "FORMAT",
+        help = "Output image format: png (default) or jpg"
+    )]
+    #[serde(default)]
+    pub format: Option<String>,
+    #[arg(
+        long = "max-edge",
+        value_name = "PX",
+        help = "Downscale longest edge to at most PX pixels (64-16384), preserving aspect ratio"
+    )]
+    #[serde(default)]
+    pub max_edge: Option<u32>,
+    #[arg(
+        long = "no-mask-passwords",
+        help = "Disable automatic blacking out of UIA password fields"
+    )]
+    #[serde(default)]
+    pub no_mask_passwords: bool,
+    #[arg(
+        long = "diff-against",
+        value_name = "PATH",
+        help = "Compare captured frame against a previous PNG/JPG image using a 256x160 luma grid"
+    )]
+    #[serde(default)]
+    pub diff_against: Option<std::path::PathBuf>,
+    #[arg(
+        long,
+        help = "Overlay numbered Set-of-Mark badges (#1..#48) on interactive UIA controls and return annotations"
+    )]
+    #[serde(default)]
+    pub annotate: bool,
+}
+
 #[derive(Parser, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ScreenshotArgs {
@@ -243,6 +282,9 @@ pub(crate) struct ScreenshotArgs {
     pub screen: Option<usize>,
     #[arg(value_name = "PATH", help = "Save to file instead of returning base64")]
     pub output_path: Option<std::path::PathBuf>,
+    #[command(flatten)]
+    #[serde(flatten)]
+    pub output: ScreenshotOutputArgs,
 }
 
 #[derive(Parser, Debug, Deserialize)]

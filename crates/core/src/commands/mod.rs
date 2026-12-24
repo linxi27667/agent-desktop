@@ -49,6 +49,7 @@ pub(crate) mod operation_response;
 pub mod permissions;
 pub(crate) mod point_resolve;
 pub(crate) mod pointer_action;
+mod pointer_verify;
 pub mod press;
 pub mod query;
 pub mod resize_window;

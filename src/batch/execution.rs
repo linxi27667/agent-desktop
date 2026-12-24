@@ -25,6 +25,11 @@ pub(super) fn execute(
         AppError::invalid_input("Batch requires a JSON array argument or --stdin")
     })?;
     let mut commands = prepare(commands_json, permission_report, &batch_context)?;
+    let preemption_guard = if args.abort_on_user_input {
+        adapter.start_preemption_guard(args.preempt_threshold_px)?
+    } else {
+        None
+    };
     let total = commands.len();
     let mut results = Vec::with_capacity(total);
     let mut results_bytes = 0;
@@ -34,6 +39,24 @@ pub(super) fn execute(
     let mut stopped = None;
 
     for index in 0..total {
+        if let Some(event) = preemption_guard
+            .as_ref()
+            .and_then(|guard| guard.triggered())
+        {
+            let error = batch_user_preempted(index, &commands[index].name, &event);
+            push_small_entry(
+                &mut results,
+                &mut results_bytes,
+                not_started_entry(index, &commands[index].name, "user_preempted", error),
+            );
+            stopped = Some(json!({
+                "reason": "user_preempted",
+                "index": index,
+                "trigger": event.kind,
+                "detail": event.detail,
+            }));
+            break;
+        }
         if deadline.is_expired() {
             let error = batch_timeout(index, &commands[index].name, args.timeout_ms);
             push_small_entry(
@@ -240,6 +263,30 @@ fn batch_session_ended(index: usize, command: &str, session_id: &str) -> AppErro
     .into()
 }
 
+fn batch_user_preempted(
+    index: usize,
+    command: &str,
+    event: &agent_desktop_core::PreemptionEvent,
+) -> AppError {
+    AdapterError::new(
+        ErrorCode::ActionFailed,
+        format!(
+            "Batch entry {index} ('{command}') was not started because physical user input preempted execution ({})",
+            event.kind
+        ),
+    )
+    .with_suggestion("Wait for user input to stop and inspect desktop state before retrying")
+    .with_details(json!({
+        "kind": "user_preempted",
+        "trigger": event.kind,
+        "detail": event.detail,
+        "batch_index": index,
+        "batch_command": command,
+    }))
+    .with_disposition(DeliverySemantics::not_delivered())
+    .into()
+}
+
 fn batch_timeout(index: usize, command: &str, timeout_ms: u64) -> AppError {
     AdapterError::timeout("Batch deadline elapsed before the entry started")
         .with_details(json!({
@@ -260,3 +307,7 @@ fn push_small_entry(results: &mut Vec<Value>, used: &mut usize, entry: Value) {
 #[cfg(test)]
 #[path = "execution_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "preemption_tests.rs"]
+mod preemption_tests;

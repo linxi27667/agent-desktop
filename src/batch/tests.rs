@@ -131,6 +131,8 @@ fn stop_on_error_halts_after_first_failure() {
         stdin: false,
         stop_on_error: true,
         timeout_ms: 60_000,
+        abort_on_user_input: false,
+        preempt_threshold_px: 10,
     };
 
     let value = execute(

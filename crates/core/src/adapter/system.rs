@@ -239,6 +239,43 @@ pub trait SystemOps: Send + Sync {
         Err(AdapterError::not_supported("screenshot"))
     }
 
+    fn screenshot_with_options(
+        &self,
+        target: ScreenshotTarget,
+        options: crate::ScreenshotOptions,
+        deadline: Deadline,
+    ) -> Result<ImageBuffer, AdapterError> {
+        if options.format == crate::ImageFormat::Png
+            && options.max_edge.is_none()
+            && !options.annotate
+        {
+            return self.screenshot(target, deadline);
+        }
+        Err(AdapterError::not_supported("screenshot_with_options"))
+    }
+
+    fn screenshot_annotated(
+        &self,
+        target: ScreenshotTarget,
+        options: crate::ScreenshotOptions,
+        deadline: Deadline,
+    ) -> Result<(ImageBuffer, Vec<crate::ScreenshotAnnotation>), AdapterError> {
+        if options.annotate {
+            return Err(AdapterError::not_supported("screenshot_annotated"));
+        }
+        self.screenshot_with_options(target, options, deadline)
+            .map(|buf| (buf, Vec::new()))
+    }
+
+    fn diff_images(
+        &self,
+        _before: &[u8],
+        _after: &[u8],
+        _deadline: Deadline,
+    ) -> Result<crate::ImageDiff, AdapterError> {
+        Err(AdapterError::not_supported("diff_images"))
+    }
+
     fn screenshot_window_frame(
         &self,
         _window: &WindowInfo,
@@ -275,44 +312,7 @@ pub trait SystemOps: Send + Sync {
         policy: InteractionPolicy,
         lease: &InteractionLease,
     ) -> Result<ActionResult, AdapterError> {
-        let refusal = || {
-            AdapterError::stale_ref_because(
-                "The named window's exact focus could not be confirmed, so no key was sent",
-            )
-            .with_suggestion(if policy.is_headed() {
-                "Ensure the named window remains active before retrying; a sibling window or another application's menu can hold the keyboard"
-            } else {
-                "Retry with --headed so the named window is brought forward first, or name the active window"
-            })
-            .with_details(serde_json::json!({
-                "check": "window_active",
-                "cause": "exact_window_focus_unconfirmed",
-                "physical_delivery_started": false,
-                "window_id": window.id,
-            }))
-            .with_disposition(crate::DeliverySemantics::not_delivered())
-        };
-        let instance = window
-            .process_instance
-            .as_deref()
-            .filter(|instance| !instance.is_empty())
-            .ok_or_else(refusal)?;
-        let focused = self
-            .focused_window(lease.deadline())
-            .map_err(AdapterError::unsent)?;
-        if !focused.is_some_and(|focused| {
-            focused.id == window.id
-                && focused.pid == window.pid
-                && focused.process_instance.as_deref() == Some(instance)
-        }) {
-            return Err(refusal());
-        }
-        self.press_key_for_app(
-            ProcessIdentity::new(window.pid, instance),
-            combo,
-            policy,
-            lease,
-        )
+        super::system_press::default_press_key_for_window(self, window, combo, policy, lease)
     }
 
     fn wait_for_menu(

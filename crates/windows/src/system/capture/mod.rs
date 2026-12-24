@@ -1,4 +1,6 @@
 #[cfg(target_os = "windows")]
+pub(crate) mod annotate;
+#[cfg(target_os = "windows")]
 pub(crate) mod capture_backend;
 #[cfg(target_os = "windows")]
 pub(crate) mod capture_d3d;
@@ -13,7 +15,15 @@ pub(crate) mod capture_test_support;
 #[cfg(target_os = "windows")]
 pub(crate) mod capture_window;
 #[cfg(target_os = "windows")]
+pub(crate) mod frame_gate;
+#[cfg(target_os = "windows")]
 pub(crate) mod gdi_surface;
+#[cfg(target_os = "windows")]
+pub(crate) mod image_ops;
+#[cfg(target_os = "windows")]
+pub(crate) mod jpeg_codec;
+#[cfg(target_os = "windows")]
+pub(crate) mod password_mask;
 #[cfg(target_os = "windows")]
 pub(crate) mod png_codec;
 #[cfg(target_os = "windows")]

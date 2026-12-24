@@ -255,6 +255,9 @@ pub(crate) struct MouseClickArgs {
     )]
     #[serde(default)]
     pub modifiers: Vec<String>,
+    #[command(flatten)]
+    #[serde(flatten)]
+    pub delivery: super::pointer_delivery::PointerDeliveryArgs,
 }
 
 #[derive(Parser, Debug, Deserialize)]

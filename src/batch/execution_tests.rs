@@ -42,6 +42,8 @@ fn args(commands: Value, timeout_ms: u64) -> BatchArgs {
         stdin: false,
         stop_on_error: false,
         timeout_ms,
+        abort_on_user_input: false,
+        preempt_threshold_px: 10,
     }
 }
 
@@ -182,6 +184,8 @@ fn entry_count_and_output_are_bounded() {
             stdin: false,
             stop_on_error: false,
             timeout_ms: 60_000,
+            abort_on_user_input: false,
+            preempt_threshold_px: 10,
         },
         &adapter,
         &PermissionReport::default(),

@@ -72,12 +72,14 @@ pub(crate) fn standalone_state_error() -> AdapterError {
 
 fn dispatch_move(event: &MouseEvent) -> Result<(), AdapterError> {
     let normalized = mouse_coord::normalize_point(&event.point);
+    crate::input::input_guard::check_user_modifier_interference(&[])?;
     post_mouse_inputs(&[move_input(normalized)]);
     Ok(())
 }
 
 fn dispatch_click(event: &MouseEvent, count: u32, deadline: Deadline) -> Result<(), AdapterError> {
     deadline.ensure_remaining()?;
+    crate::input::input_guard::check_user_modifier_interference(&[])?;
     let normalized = mouse_coord::normalize_point(&event.point);
     let mut modifiers = press_modifiers(&event.modifiers);
     let result = post_click_sequence(&event.button, normalized, count, deadline);
@@ -151,6 +153,7 @@ fn dispatch_wheel(
         ));
     }
     let normalized = mouse_coord::normalize_point(&event.point);
+    crate::input::input_guard::check_user_modifier_interference(&[])?;
     post_mouse_inputs(&[move_input(normalized)]);
     let mut modifiers = press_modifiers(&event.modifiers);
     let result = post_wheel_chunks(y_chunks, x_chunks, deadline);

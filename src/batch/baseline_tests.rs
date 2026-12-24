@@ -96,6 +96,8 @@ fn action_then_event_wait_uses_a_pre_action_baseline() {
         stdin: false,
         stop_on_error: true,
         timeout_ms: 60_000,
+        abort_on_user_input: false,
+        preempt_threshold_px: 10,
     };
     let adapter = AtomicEventAdapter {
         opened: AtomicBool::new(false),
@@ -130,6 +132,8 @@ fn wait_as_first_entry_runs_with_event_baseline_none() {
         stdin: false,
         stop_on_error: false,
         timeout_ms: 60_000,
+        abort_on_user_input: false,
+        preempt_threshold_px: 10,
     };
     let adapter = AtomicEventAdapter {
         opened: AtomicBool::new(false),

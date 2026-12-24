@@ -39,6 +39,7 @@ const _: () = {
 
 pub(crate) fn synthesize_key(combo: &KeyCombo, deadline: Deadline) -> Result<(), AdapterError> {
     deadline.ensure_remaining()?;
+    crate::input::input_guard::check_user_modifier_interference(&[])?;
     let resolved = keyboard_map::resolve_key(&combo.key)?;
     let modifier_vks = chord_modifiers(combo, resolved);
     let key_vk = resolved.vk;

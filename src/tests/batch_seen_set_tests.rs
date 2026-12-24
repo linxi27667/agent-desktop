@@ -108,6 +108,8 @@ fn batch_pre_seed_baseline_lets_seen_set_report_a_window_close_not_a_timeout() {
         stdin: false,
         stop_on_error: true,
         timeout_ms: 60_000,
+        abort_on_user_input: false,
+        preempt_threshold_px: 10,
     };
     let adapter = SeenSetBatchAdapter {
         calls: AtomicUsize::new(0),

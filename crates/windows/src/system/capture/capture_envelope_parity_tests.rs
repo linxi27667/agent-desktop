@@ -93,6 +93,8 @@ fn screenshot_path_and_inline_data_shapes_match_core_serialization() {
             window_id: None,
             screen: None,
             output_path: Some(path.clone()),
+            options: agent_desktop_core::ScreenshotOptions::default(),
+            diff_against: None,
         },
         &adapter,
     )
@@ -114,6 +116,8 @@ fn screenshot_path_and_inline_data_shapes_match_core_serialization() {
             window_id: None,
             screen: None,
             output_path: None,
+            options: agent_desktop_core::ScreenshotOptions::default(),
+            diff_against: None,
         },
         &adapter,
     )

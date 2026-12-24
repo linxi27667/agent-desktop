@@ -127,7 +127,7 @@ mod imp {
                         mouseData: event.mouse_data as u32,
                         dwFlags: event.flags,
                         time: 0,
-                        dwExtraInfo: 0,
+                        dwExtraInfo: crate::input::input_guard::AGENT_DESKTOP_EVENT_TAG,
                     },
                 },
             }

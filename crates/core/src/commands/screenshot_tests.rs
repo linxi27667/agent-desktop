@@ -121,6 +121,8 @@ fn args() -> ScreenshotArgs {
         window_id: None,
         screen: None,
         output_path: None,
+        options: crate::ScreenshotOptions::default(),
+        diff_against: None,
     }
 }
 

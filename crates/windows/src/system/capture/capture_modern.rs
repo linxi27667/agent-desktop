@@ -17,6 +17,7 @@ use windows::Win32::Graphics::Gdi::HMONITOR;
 use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
 
 use super::capture_d3d::{self, CaptureDevice, resource_balance};
+use super::image_ops::RawBgraFrame;
 use super::png_codec::encode_bgra_to_png;
 use crate::system::display::display_at;
 use crate::system::window::window_enum::WindowHandle;
@@ -33,22 +34,66 @@ pub(crate) fn capture_window(
     scale_factor: f64,
     deadline: Deadline,
 ) -> Result<ImageBuffer, AdapterError> {
+    let raw = capture_window_raw(handle, scale_factor, deadline)?;
+    encode_raw_png(raw, deadline)
+}
+
+pub(crate) fn capture_window_raw(
+    handle: WindowHandle,
+    scale_factor: f64,
+    deadline: Deadline,
+) -> Result<RawBgraFrame, AdapterError> {
     deadline.ensure_remaining()?;
     ensure_supported()?;
+    let origin = window_screen_origin(handle);
     let item = item_for_window(handle)?;
-    capture_item(item, scale_factor, deadline)
+    capture_item_raw(item, scale_factor, origin, deadline)
 }
 
 pub(crate) fn capture_display(
     index: usize,
     deadline: Deadline,
 ) -> Result<ImageBuffer, AdapterError> {
+    let raw = capture_display_raw(index, deadline)?;
+    encode_raw_png(raw, deadline)
+}
+
+pub(crate) fn capture_display_raw(
+    index: usize,
+    deadline: Deadline,
+) -> Result<RawBgraFrame, AdapterError> {
     deadline.ensure_remaining()?;
     ensure_supported()?;
     let display = display_at(index, deadline)?;
     let monitor = monitor_handle_from_id(&display.id)?;
+    let origin = (display.bounds.x as i32, display.bounds.y as i32);
     let item = item_for_monitor(monitor)?;
-    capture_item(item, display.scale, deadline)
+    capture_item_raw(item, display.scale, origin, deadline)
+}
+
+fn encode_raw_png(raw: RawBgraFrame, deadline: Deadline) -> Result<ImageBuffer, AdapterError> {
+    let stride = raw
+        .width
+        .checked_mul(4)
+        .ok_or_else(|| AdapterError::internal("modern capture stride overflowed"))?;
+    let png = encode_bgra_to_png(&raw.pixels, raw.width, raw.height, stride, deadline)?;
+    Ok(ImageBuffer {
+        data: png,
+        format: ImageFormat::Png,
+        width: raw.width,
+        height: raw.height,
+        scale_factor: raw.scale_factor,
+    })
+}
+
+fn window_screen_origin(handle: WindowHandle) -> (i32, i32) {
+    let mut rect = windows_sys::Win32::Foundation::RECT::default();
+    if unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect(handle, &mut rect) } != 0
+    {
+        (rect.left, rect.top)
+    } else {
+        (0, 0)
+    }
 }
 
 fn ensure_supported() -> Result<(), AdapterError> {
@@ -62,11 +107,12 @@ fn ensure_supported() -> Result<(), AdapterError> {
     }
 }
 
-fn capture_item(
+fn capture_item_raw(
     item: GraphicsCaptureItem,
     scale_factor: f64,
+    screen_origin: (i32, i32),
     deadline: Deadline,
-) -> Result<ImageBuffer, AdapterError> {
+) -> Result<RawBgraFrame, AdapterError> {
     deadline.ensure_remaining()?;
     let size = item
         .Size()
@@ -112,16 +158,12 @@ fn capture_item(
     resource_balance::acquire();
     let _texture_guard = TextureGuard;
     let pixels = capture_d3d::read_texture_bgra(&device, &texture, width, height)?;
-    let stride = width
-        .checked_mul(4)
-        .ok_or_else(|| AdapterError::internal("modern capture stride overflowed"))?;
-    let png = encode_bgra_to_png(&pixels, width, height, stride, deadline)?;
-    Ok(ImageBuffer {
-        data: png,
-        format: ImageFormat::Png,
+    Ok(RawBgraFrame {
+        pixels,
         width,
         height,
         scale_factor,
+        screen_origin,
     })
 }
 

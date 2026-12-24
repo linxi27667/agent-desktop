@@ -8,6 +8,7 @@ use agent_desktop_core::{AdapterError, Deadline, ErrorCode, ImageBuffer, ImageFo
 
 pub(crate) use super::gdi_surface::gdi_balance;
 use super::gdi_surface::{self, GdiDcPair};
+use super::image_ops::RawBgraFrame;
 use super::png_codec::encode_bgra_to_png;
 use crate::system::display::display_at;
 use crate::system::runtime::hresult::win32_last_error;
@@ -16,6 +17,24 @@ use crate::system::runtime::hresult::win32_last_error;
 ///
 /// Index 0 is the primary (`FullScreen`). Dimensions and scale come from the
 /// same enumeration the blit targets — never from literals.
+pub(crate) fn capture_display_at_raw(
+    index: usize,
+    deadline: Deadline,
+) -> Result<RawBgraFrame, AdapterError> {
+    deadline.ensure_remaining()?;
+    let display = display_at(index, deadline)?;
+    let (width, height, origin_x, origin_y) = display_capture_geometry(display.bounds)?;
+    deadline.ensure_remaining()?;
+    let pixels = bitblt_screen_bgra(origin_x, origin_y, width, height)?;
+    Ok(RawBgraFrame {
+        pixels,
+        width,
+        height,
+        scale_factor: display.scale,
+        screen_origin: (origin_x, origin_y),
+    })
+}
+
 pub(crate) fn capture_display_at(
     index: usize,
     deadline: Deadline,
@@ -23,6 +42,25 @@ pub(crate) fn capture_display_at(
     deadline.ensure_remaining()?;
     let display = display_at(index, deadline)?;
     capture_display_bounds(display.bounds, display.scale, deadline)
+}
+
+pub(crate) fn capture_screen_patch_bgra(
+    center: agent_desktop_core::Point,
+    patch_size: u32,
+    deadline: Deadline,
+) -> Result<Vec<u8>, AdapterError> {
+    deadline.ensure_remaining()?;
+    center.validate()?;
+    if !(32..=512).contains(&patch_size) {
+        return Err(AdapterError::new(
+            ErrorCode::InvalidArgs,
+            "Local capture patch size must be between 32 and 512 pixels",
+        ));
+    }
+    let half = (patch_size / 2) as i32;
+    let origin_x = center.x.round() as i32 - half;
+    let origin_y = center.y.round() as i32 - half;
+    bitblt_screen_bgra(origin_x, origin_y, patch_size, patch_size)
 }
 
 pub(in crate::system) fn capture_display_bounds(

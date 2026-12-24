@@ -24,6 +24,31 @@ pub trait InputOps: Send + Sync {
         true
     }
 
+    fn start_preemption_guard(
+        &self,
+        _pointer_threshold_px: u32,
+    ) -> Result<Option<Box<dyn crate::PreemptionGuard>>, AdapterError> {
+        Ok(None)
+    }
+
+    fn post_background_mouse(
+        &self,
+        _window: &crate::WindowInfo,
+        _event: MouseEvent,
+        _deadline: Deadline,
+    ) -> Result<OperationReport, AdapterError> {
+        Err(AdapterError::not_supported("post_background_mouse"))
+    }
+
+    fn capture_local_patch(
+        &self,
+        _center: crate::Point,
+        _patch_size: u32,
+        _deadline: Deadline,
+    ) -> Result<Vec<u8>, AdapterError> {
+        Err(AdapterError::not_supported("capture_local_patch"))
+    }
+
     fn mouse_event(
         &self,
         _event: MouseEvent,

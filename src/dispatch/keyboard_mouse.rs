@@ -124,6 +124,11 @@ pub(super) fn mouse_click(
             button: parse_mouse_button(&args.button)?,
             count: args.count,
             modifiers: parse_modifiers(&args.modifiers)?,
+            delivery: agent_desktop_core::PointerDeliveryOptions {
+                window_id: args.delivery.window_id,
+                background_post: args.delivery.background_post,
+                verify_visual: args.delivery.verify_visual,
+            },
         },
         adapter,
         context,
@@ -178,6 +183,11 @@ pub(super) fn mouse_wheel(
             dy: args.vertical_lines(),
             dx: args.dx,
             modifiers: parse_modifiers(&args.modifiers)?,
+            delivery: agent_desktop_core::PointerDeliveryOptions {
+                window_id: args.delivery.window_id,
+                background_post: args.delivery.background_post,
+                verify_visual: args.delivery.verify_visual,
+            },
         },
         adapter,
         context,

@@ -12,6 +12,7 @@ use agent_desktop_core::{AdapterError, Deadline, ErrorCode, ImageBuffer, ImageFo
 
 pub(crate) use super::gdi_surface::gdi_balance;
 use super::gdi_surface::{self, GdiDcPair};
+use super::image_ops::RawBgraFrame;
 use super::png_codec::encode_bgra_to_png;
 use crate::system::runtime::hresult::win32_last_error;
 use crate::system::window::window_enum::{WindowHandle, window_is_responsive};
@@ -43,22 +44,38 @@ pub(crate) fn capture_window(
     scale_factor: f64,
     deadline: Deadline,
 ) -> Result<ImageBuffer, AdapterError> {
+    let raw = capture_window_raw(handle, scale_factor, deadline)?;
+    let stride = raw
+        .width
+        .checked_mul(4)
+        .ok_or_else(|| AdapterError::internal("window capture stride overflowed"))?;
+    let png = encode_bgra_to_png(&raw.pixels, raw.width, raw.height, stride, deadline)?;
+    Ok(ImageBuffer {
+        data: png,
+        format: ImageFormat::Png,
+        width: raw.width,
+        height: raw.height,
+        scale_factor: raw.scale_factor,
+    })
+}
+
+pub(crate) fn capture_window_raw(
+    handle: WindowHandle,
+    scale_factor: f64,
+    deadline: Deadline,
+) -> Result<RawBgraFrame, AdapterError> {
     deadline.ensure_remaining()?;
     ensure_handle_alive(handle)?;
     ensure_window_is_pumping(handle)?;
     deadline.ensure_remaining()?;
-    let (width, height) = window_capture_size(handle)?;
+    let (width, height, origin) = window_capture_geometry(handle)?;
     let pixels = print_window_bgra(handle, width, height)?;
-    let stride = width
-        .checked_mul(4)
-        .ok_or_else(|| AdapterError::internal("window capture stride overflowed"))?;
-    let png = encode_bgra_to_png(&pixels, width, height, stride, deadline)?;
-    Ok(ImageBuffer {
-        data: png,
-        format: ImageFormat::Png,
+    Ok(RawBgraFrame {
+        pixels,
         width,
         height,
         scale_factor,
+        screen_origin: origin,
     })
 }
 
@@ -88,7 +105,7 @@ fn ensure_window_is_pumping(handle: WindowHandle) -> Result<(), AdapterError> {
     .with_suggestion("Wait for the application to recover, then retry the screenshot"))
 }
 
-fn window_capture_size(handle: WindowHandle) -> Result<(u32, u32), AdapterError> {
+fn window_capture_geometry(handle: WindowHandle) -> Result<(u32, u32, (i32, i32)), AdapterError> {
     use windows_sys::Win32::Foundation::RECT;
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowRect, IsIconic};
 
@@ -117,7 +134,7 @@ fn window_capture_size(handle: WindowHandle) -> Result<(u32, u32), AdapterError>
     }
     let (width, height) = (width as u32, height as u32);
     gdi_surface::reject_oversized_capture(width, height)?;
-    Ok((width, height))
+    Ok((width, height, (rect.left, rect.top)))
 }
 
 /// Prefer [`PW_RENDERFULLCONTENT`] for a composited frame; when that yields an

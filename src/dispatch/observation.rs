@@ -79,15 +79,34 @@ pub(super) fn screenshot(
     args: ScreenshotArgs,
     adapter: &dyn PlatformAdapter,
 ) -> Result<Value, AppError> {
+    let format = parse_image_format(args.output.format.as_deref())?;
     screenshot_command::execute(
         screenshot_command::ScreenshotArgs {
             app: args.scope.app,
             window_id: args.scope.window_id,
             screen: args.screen,
             output_path: args.output_path,
+            options: agent_desktop_core::ScreenshotOptions {
+                format,
+                max_edge: args.output.max_edge,
+                mask_passwords: !args.output.no_mask_passwords,
+                annotate: args.output.annotate,
+            },
+            diff_against: args.output.diff_against,
         },
         adapter,
     )
+}
+
+fn parse_image_format(raw: Option<&str>) -> Result<agent_desktop_core::ImageFormat, AppError> {
+    match raw.map(str::to_ascii_lowercase).as_deref() {
+        None | Some("png") => Ok(agent_desktop_core::ImageFormat::Png),
+        Some("jpg" | "jpeg") => Ok(agent_desktop_core::ImageFormat::Jpg),
+        Some(other) => Err(AppError::invalid_input_with_suggestion(
+            format!("Unsupported screenshot format '{other}'"),
+            "Use --format png or --format jpg.",
+        )),
+    }
 }
 
 pub(super) fn get(

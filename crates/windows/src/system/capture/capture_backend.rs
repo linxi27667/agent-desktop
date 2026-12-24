@@ -11,9 +11,10 @@ use std::time::Duration;
 use agent_desktop_core::ErrorCode;
 use agent_desktop_core::{AdapterError, Deadline, ImageBuffer};
 
-use super::capture_display::capture_display_at;
+use super::capture_display::{capture_display_at, capture_display_at_raw};
 use super::capture_modern;
-use super::capture_window::capture_window;
+use super::capture_window::{capture_window, capture_window_raw};
+use super::image_ops::RawBgraFrame;
 use crate::system::window::window_enum::WindowHandle;
 
 /// Floor reserved for Legacy when Modern is attempted (A22-style silent
@@ -88,6 +89,64 @@ pub(crate) fn capture_legacy(
         }
         CaptureSubject::Display { index } => capture_display_at(index, deadline),
     }
+}
+
+pub(crate) fn capture_modern_raw(
+    subject: CaptureSubject,
+    deadline: Deadline,
+) -> Result<RawBgraFrame, AdapterError> {
+    deadline.ensure_remaining()?;
+    match subject {
+        CaptureSubject::Window {
+            handle,
+            scale_factor,
+        } => capture_modern::capture_window_raw(handle, scale_factor, deadline),
+        CaptureSubject::Display { index } => capture_modern::capture_display_raw(index, deadline),
+    }
+}
+
+pub(crate) fn capture_legacy_raw(
+    subject: CaptureSubject,
+    deadline: Deadline,
+) -> Result<RawBgraFrame, AdapterError> {
+    match subject {
+        CaptureSubject::Window {
+            handle,
+            scale_factor,
+        } => {
+            let handle = handle as usize;
+            super::native_call::capture(deadline, "window-capture", move || {
+                capture_window_raw(handle as WindowHandle, scale_factor, deadline)
+            })
+        }
+        CaptureSubject::Display { index } => capture_display_at_raw(index, deadline),
+    }
+}
+
+pub(crate) fn capture_with_precedence_raw(
+    subject: CaptureSubject,
+    deadline: Deadline,
+) -> Result<RawBgraFrame, AdapterError> {
+    deadline.ensure_remaining()?;
+    let mut modern_failure = None;
+    if modern_is_supported() {
+        let modern_deadline = modern_deadline_slice(deadline);
+        match capture_modern_raw(subject, modern_deadline) {
+            Ok(frame) => return Ok(frame),
+            Err(error) => {
+                tracing::debug!(
+                    error = %error,
+                    "modern capture unavailable or failed; falling back to legacy"
+                );
+                modern_failure = Some(error);
+            }
+        }
+    } else {
+        tracing::debug!("modern capture unsupported; using legacy");
+    }
+    deadline.ensure_remaining()?;
+    capture_legacy_raw(subject, deadline)
+        .map_err(|legacy_error| attach_modern_failure(legacy_error, modern_failure.as_ref()))
 }
 
 /// Prefer Modern when supported; fall back to Legacy on unsupported or failure.
