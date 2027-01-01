@@ -283,3 +283,36 @@ fn inherited_batch_deadline_caps_sleep_without_variant_rewriting() {
 
     assert_eq!(output["results"][0]["error"]["code"], "TIMEOUT");
 }
+
+#[test]
+fn batch_preflight_blocks_mojibake_and_control_chars_before_first_side_effect() {
+    let adapter = adapter();
+    for commands in [
+        json!([
+            {"command": "clipboard-clear", "args": {}},
+            {"command": "clipboard-set", "args": {"text": "浣犲ソ锟斤拷"}}
+        ]),
+        json!([
+            {"command": "clipboard-clear", "args": {}},
+            {"command": "type", "args": {"ref_id": "@s1:e1", "text": "hello\u{0000}world"}}
+        ]),
+        json!([
+            {"command": "clipboard-clear", "args": {}},
+            {"command": "set-value", "args": {"ref_id": "@s1:e1", "value": "cafÃ© Ã¼ber"}}
+        ]),
+    ] {
+        let error = execute(
+            args(commands, 60_000),
+            &adapter,
+            &PermissionReport::default(),
+            &CommandContext::default(),
+        )
+        .expect_err("mojibake or control chars in any batch entry must reject before step 0");
+        assert_eq!(error.code(), "INVALID_ARGS");
+    }
+    assert_eq!(
+        adapter.clears.load(Ordering::SeqCst),
+        0,
+        "step 0 must never run when a later batch entry trips mojibake_guard"
+    );
+}

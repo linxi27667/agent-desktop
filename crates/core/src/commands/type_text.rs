@@ -56,6 +56,7 @@ pub fn execute(
             "Text exceeds maximum length of {MAX_TEXT_LEN} characters"
         )));
     }
+    crate::guard_delivery_text(&args.text, "text")?;
 
     if let Some(interval_ms) = args.interval_ms {
         if !(1..=MAX_INTERVAL_MS).contains(&interval_ms) {

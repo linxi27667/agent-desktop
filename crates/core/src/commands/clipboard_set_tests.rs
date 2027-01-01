@@ -254,3 +254,34 @@ fn image_rejects_device_files() {
 
     assert_eq!(error.code(), ErrorCode::InvalidArgs.as_str());
 }
+
+#[test]
+fn mojibake_guard_blocks_garbled_clipboard_text_before_adapter_write() {
+    let double = LocalDouble::new();
+    let err = execute(
+        ClipboardSetArgs {
+            text: Some("ä½\u{A0}å¥½".into()),
+            image: None,
+            file_urls: vec![],
+        },
+        &double,
+    )
+    .unwrap_err();
+    assert_eq!(err.code(), ErrorCode::InvalidArgs.as_str());
+    assert!(
+        double.seen.lock().unwrap().is_none(),
+        "clipboard adapter must not be written when mojibake guard blocks"
+    );
+
+    // Legitimate mixed Chinese + English + Emoji succeeds normally.
+    let ok = execute(
+        ClipboardSetArgs {
+            text: Some("你好世界 Hello 🚀\n\tOK".into()),
+            image: None,
+            file_urls: vec![],
+        },
+        &double,
+    )
+    .unwrap();
+    assert_eq!(ok["type"], "text");
+}

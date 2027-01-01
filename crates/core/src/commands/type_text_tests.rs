@@ -275,3 +275,31 @@ fn a_zero_timeout_with_an_interval_tries_each_keystroke_once_instead_of_failing(
     assert_eq!(*adapter.value.lock().unwrap(), "abc");
     assert_eq!(value["keystrokes"], 3);
 }
+
+#[test]
+fn mojibake_guard_blocks_garbled_and_control_text_before_adapter_dispatch() {
+    let _guard = HomeGuard::new();
+    let snapshot_id = snapshot_id();
+    let adapter = StaleThenOkAdapter::new(0);
+
+    for bad in ["浣犲ソ", "cafÃ© Ã¼ber", "hello\0world", "bad\u{FFFD}char"] {
+        let err = execute(
+            TypeArgs {
+                ref_id: format!("@{}:e1", snapshot_id),
+                text: bad.into(),
+                timeout_ms: None,
+                interval_ms: None,
+            },
+            &adapter,
+            &CommandContext::default(),
+        )
+        .unwrap_err();
+        assert_eq!(err.code(), "INVALID_ARGS", "payload={bad:?}");
+    }
+    assert_eq!(
+        adapter.retry.calls(),
+        0,
+        "mojibake guard must short-circuit before element resolution"
+    );
+    assert!(adapter.value.lock().unwrap().is_empty());
+}

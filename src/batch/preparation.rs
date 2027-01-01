@@ -68,9 +68,32 @@ fn parse_one(
             .map_err(|error| located_error(index, &name, error))?;
     }
     let command = super::parse_command(item).map_err(|error| located_error(index, &name, error))?;
+    guard_batch_text_payload(&command).map_err(|error| located_error(index, &name, error))?;
     crate::command_policy::preflight(&command, permission_report)
         .map_err(|error| located_error(index, &name, error))?;
     Ok((index, name, command, session))
+}
+
+fn guard_batch_text_payload(command: &Commands) -> Result<(), AppError> {
+    match command {
+        Commands::Type(args) => {
+            if let Some(text) = args.text.as_deref() {
+                agent_desktop_core::guard_delivery_text(text, "text")?;
+            }
+        }
+        Commands::SetValue(args) => {
+            if let Some(value) = args.value.as_deref() {
+                agent_desktop_core::guard_delivery_text(value, "value")?;
+            }
+        }
+        Commands::ClipboardSet(args) if args.image.is_none() && args.file_url.is_empty() => {
+            if let Some(text) = args.text.as_deref() {
+                agent_desktop_core::guard_delivery_text(text, "text")?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 fn located_error(index: usize, command: &str, error: AppError) -> AppError {

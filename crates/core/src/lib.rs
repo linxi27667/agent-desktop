@@ -61,6 +61,10 @@ pub use input::drag_params::{
 };
 pub use input::key_combo::KeyCombo;
 pub use input::modifier::Modifier;
+pub use input::mojibake_guard::{
+    MojibakeFinding, MojibakeFindingKind, MojibakeGuardConfig, MojibakeVerdict,
+    guard_delivery_text, guard_delivery_text_with_config, inspect_text, inspect_text_with_config,
+};
 pub use input::mouse_button::MouseButton;
 pub use input::mouse_click_count::{MAX_MOUSE_CLICK_COUNT, validate_mouse_click_count};
 pub use input::mouse_event::MouseEvent;
@@ -167,6 +171,11 @@ pub use tree::point::Point;
 pub use tree::rect::Rect;
 pub use tree::renderer_kind::RendererKind;
 pub use tree::role::Role;
+pub use tree::tree_diff::{
+    AttributeDrift, BoundsDelta, DriftedNode, MatchStrategy, StabilityGrade, TreeDiffOptions,
+    TreeDiffReport, TreeDiffSummary, TreeNodeSummary, diff_snapshot_json, diff_trees,
+    diff_trees_with_options,
+};
 pub use tree::tree_options::TreeOptions;
 pub use tree::value_matches::value_matches;
 pub use wait::deadline::{DEFAULT_OPERATION_TIMEOUT_MS, Deadline};

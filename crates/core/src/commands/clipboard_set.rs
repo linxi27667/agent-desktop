@@ -42,7 +42,9 @@ fn build_content(args: ClipboardSetArgs) -> Result<ClipboardContent, AppError> {
             scale_factor: 1.0,
         }));
     }
-    Ok(ClipboardContent::Text(args.text.unwrap_or_default()))
+    let text = args.text.unwrap_or_default();
+    crate::guard_delivery_text(&text, "text")?;
+    Ok(ClipboardContent::Text(text))
 }
 
 fn image_read_error(error: std::io::Error) -> AppError {

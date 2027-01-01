@@ -115,3 +115,25 @@ fn timeout_none_makes_exactly_one_resolve_attempt() {
     assert_eq!(err.code(), "STALE_REF");
     assert_eq!(adapter.retry.calls(), 1);
 }
+
+#[test]
+fn mojibake_guard_blocks_corrupted_value_before_resolution() {
+    let _guard = HomeGuard::new();
+    let snapshot_id = snapshot_id();
+    let adapter = StaleThenOkAdapter::new(0);
+
+    let err = execute(
+        SetValueArgs {
+            ref_id: format!("@{}:e1", snapshot_id),
+            value: "娴嬭瘯锟斤拷".into(),
+            timeout_ms: None,
+        },
+        &adapter,
+        &CommandContext::default(),
+    )
+    .unwrap_err();
+
+    assert_eq!(err.code(), "INVALID_ARGS");
+    assert_eq!(adapter.retry.calls(), 0);
+    assert!(adapter.value.lock().unwrap().is_empty());
+}

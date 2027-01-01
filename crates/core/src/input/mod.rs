@@ -4,6 +4,7 @@ pub(crate) mod direction;
 pub(crate) mod drag_params;
 pub(crate) mod key_combo;
 pub(crate) mod modifier;
+pub mod mojibake_guard;
 pub(crate) mod mouse_button;
 pub(crate) mod mouse_click_count;
 pub(crate) mod mouse_event;

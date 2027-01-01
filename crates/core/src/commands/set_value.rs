@@ -18,6 +18,7 @@ pub fn execute(
     adapter: &dyn PlatformAdapter,
     context: &CommandContext,
 ) -> Result<Value, AppError> {
+    crate::guard_delivery_text(&args.value, "value")?;
     let request = context.request_base(Action::SetValue(args.value));
     execute_ref_action_with_context(
         RefArgs {
