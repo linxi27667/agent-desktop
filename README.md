@@ -1,5 +1,7 @@
 # agent-desktop
 
+> **Windows Enhanced Fork (`v1.3.2-win`)**: Adds `--stdin` batching, input preemption guard (`--abort-on-user-input`), smart screenshot engine (JPEG / `--max-edge` / password masking / `--diff-against` / Set-of-Mark `--annotate`), `--background-post` Win32 delivery, and `--verify-visual` local delta — see [README_WINDOWS_FORK.md](README_WINDOWS_FORK.md).
+
 Computer use for AI agents: see and operate desktop apps on macOS, Windows, and Linux through the OS accessibility tree.
 
 <p>
